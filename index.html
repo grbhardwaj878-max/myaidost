@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>मेरा AI सुरक्षा दोस्त</title>
+  <style>
+    body { background-color: #0b0b0b; color: #ffffff; font-family: sans-serif; margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; }
+    .camera-box { width: 100%; max-width: 450px; height: 320px; border: 3px solid #22c55e; border-radius: 16px; overflow: hidden; background: #1a1a1a; margin-bottom: 14px; display: flex; align-items: center; justify-content: center; }
+    video { width: 100%; height: 100%; object-fit: cover; }
+    .controls { width: 100%; max-width: 450px; display: flex; flex-direction: column; gap: 10px; }
+    button, input, select { width: 100%; padding: 14px; border-radius: 12px; border: none; font-size: 16px; font-weight: bold; box-sizing: border-box; cursor: pointer; }
+    input, select { background: #222; color: #fff; border: 1px solid #444; font-weight: normal; }
+    .btn-blue { background: #1d75d8; color: white; }
+    .btn-purple { background: #7e4ee6; color: white; }
+    .btn-green { background: #16a34a; color: white; }
+    .btn-orange { background: #f59e0b; color: white; }
+    .btn-red { background: #e11d48; color: white; }
+    .status-box { margin-top: 10px; padding: 14px; border-radius: 12px; background: #14261c; border: 1px solid #22c55e; width: 100%; max-width: 450px; box-sizing: border-box; line-height: 1.5; word-break: break-word; }
+  </style>
+</head>
+<body>
+
+  <div class="camera-box">
+    <video id="video" autoplay playsinline></video>
+  </div>
+
+  <div class="controls">
+    <button type="button" class="btn-blue" id="camBtn">1. 📸 कैमरा चालू / बदलें</button>
+    <input type="text" id="apiKeyInput" placeholder="यहाँ अपनी sk-or-v1- वाली Key पेस्ट करें" />
+    <button type="button" class="btn-purple" id="testBtn">🔍 पहले Key और आवाज़ टेस्ट करें</button>
+
+    <select id="modeSelect">
+      <option value="सामान्य सुरक्षा मोड">🏠 सामान्य सुरक्षा मोड</option>
+      <option value="बाहर सफर / रास्ता मोड">🚶 बाहर सफर / रास्ता मोड</option>
+      <option value="ड्राइविंग मोड">🚗 ड्राइविंग मोड</option>
+      <option value="काम / पढ़ाई मोड">📚 काम / पढ़ाई मोड</option>
+    </select>
+
+    <button type="button" class="btn-green" id="startBtn">3. ▶ सुरक्षा दोस्त चालू करें</button>
+    <button type="button" class="btn-orange" id="stopBtn">⏹ दोस्त को रोकें</button>
+    <button type="button" class="btn-red" id="sosBtn">🚨 इमरजेंसी 112 कॉल</button>
+  </div>
+
+  <div class="status-box" id="outputBox">
+    ✅ OpenRouter सिस्टम तैयार! अपनी sk-or-v1- Key डालें और टेस्ट करें।
+  </div>
+
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <script>
+    let stream = null;
+    let useFrontCamera = false;
+    let intervalId = null;
+
+    const output = document.getElementById("outputBox");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+
+    const savedKey = localStorage.getItem("or_api_key");
+    if (savedKey) apiKeyInput.value = savedKey;
+
+    function speakHindi(text) {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "hi-IN";
+      utterance.rate = 1.0;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    document.getElementById("camBtn").addEventListener("click", async () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        useFrontCamera = !useFrontCamera;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: useFrontCamera ? "user" : "environment" },
+          audio: false
+        });
+        document.getElementById("video").srcObject = stream;
+        output.innerText = "✅ कैमरा चालू हो गया है!";
+      } catch (err) {
+        output.innerText = "❌ कैमरा त्रुटि: " + err.message;
+      }
+    });
+
+    async function callAI(promptText, base64Image = null) {
+      const apiKey = apiKeyInput.value.trim();
+      if (!apiKey) throw new Error("कृपया अपनी sk-or-v1- Key डालें।");
+      localStorage.setItem("or_api_key", apiKey);
+
+      const content = [{ type: "text", text: promptText }];
+      if (base64Image) {
+        content.push({
+          type: "image_url",
+          image_url: { url: "data:image/jpeg;base64," + base64Image }
+        });
+      }
+
+        const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + apiKey,
+          "HTTP-Referer": "https://pages.dev",
+          "X-Title": "Mera AI Suraksha Dost"
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.0-flash-exp:free",
+          messages: [{ role: "user", content: content }]
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || data.error) {
+        throw new Error(data.error?.message || "API त्रुटि हुई");
+      }
+
+      const firstChoice = data.choices && data.choices.at(0);
+      return (firstChoice && firstChoice.message && firstChoice.message.content) || "कोई जवाब नहीं मिला।";
+    }
+
+    document.getElementById("testBtn").addEventListener("click", async () => {
+      speakHindi("जाँच शुरू हो रही है");
+      output.innerText = "⏳ कनेक्शन की जाँच हो रही है...";
+      try {
+        const reply = await callAI("सिर्फ इतना कहें: नमस्ते, आपका सुरक्षा दोस्त पूरी तरह तैयार है!");
+        output.innerText = "✅ बधाई हो! " + reply;
+        speakHindi(reply);
+      } catch (err) {
+        output.innerText = "❌ त्रुटि: " + err.message;
+      }
+    });
+
+    function captureFrame() {
+      const video = document.getElementById("video");
+      const canvas = document.getElementById("canvas");
+      if (!video.videoWidth) return null;
+      canvas.width = 480;
+      canvas.height = (video.videoHeight / video.videoWidth) * 480;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
+      return dataUrl.split(",").at(1);
+    }
+
+    async function analyzeScene() {
+      const mode = document.getElementById("modeSelect").value;
+      const imageBase64 = captureFrame();
+      if (!imageBase64) {
+        output.innerText = "⚠️ पहले 1 नंबर बटन दबाकर कैमरा चालू करें।";
+        return;
+      }
+      try {
+        const prompt = `आप एक सहायक AI सुरक्षा दोस्त हैं। अभी '${mode}' चालू है। इस तस्वीर को देखकर केवल 1 या 2 छोटे और सरल हिंदी वाक्यों में बताएं कि सामने क्या है और क्या कोई सावधानी बरतने की ज़रूरत है।`;
+        const reply = await callAI(prompt, imageBase64);
+        output.innerText = "🤖 दोस्त: " + reply;
+        speakHindi(reply);
+      } catch (err) {
+        output.innerText = "❌ त्रुटि: " + err.message;
+      }
+    }
+
+    document.getElementById("startBtn").addEventListener("click", () => {
+      if (!stream) {
+        output.innerText = "⚠️ पहले 1 नंबर बटन दबाकर कैमरा चालू करें!";
+        return;
+      }
+      speakHindi("सुरक्षा दोस्त चालू हो गया है");
+      output.innerText = "🚀 सुरक्षा दोस्त चालू हो गया है!";
+      analyzeScene();
+      if (intervalId) clearInterval(intervalId);
+      intervalId = setInterval(analyzeScene, 8000);
+    });
+
+    document.getElementById("stopBtn").addEventListener("click", () => {
+      if (intervalId) clearInterval(intervalId);
+      intervalId = null;
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      output.innerText = "⏹ सुरक्षा दोस्त को रोक दिया गया है।";
+    });
+
+    document.getElementById("sosBtn").addEventListener("click", () => {
+      window.location.href = "tel:112";
+    });
+  </script>
+</body>
+</html>
